@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="AUTOARBITRAGE — a terminal for crypto arbitrage. The web is boring. We are building something else.">
+<meta name="theme-color" content="#0e0e0e">
+<title>AUTOARBITRAGE / N°001 — Pre-release</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;0,9..144,900;1,9..144,400;1,9..144,900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0e0e0e;
+  --fg:#e8e6df;
+  --muted:#5a5a55;
+  --line:rgba(232,230,223,.10);
+  --line-strong:rgba(232,230,223,.22);
+  --acid:#ccff00;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+
+html,body{
+  background:var(--bg);
+  color:var(--fg);
+  height:100%;
+  font-family:'Space Mono',ui-monospace,monospace;
+  font-size:14px;
+  overflow:hidden;
+  cursor:none;
+  -webkit-font-smoothing:antialiased;
+}
+
+::selection{background:var(--acid);color:#000}
+
+/* ── grain ─────────────────────────────────────────── */
+body::before{
+  content:'';
+  position:fixed;
+  inset:-50%;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/></svg>");
+  opacity:.22;
+  mix-blend-mode:overlay;
+  pointer-events:none;
+  z-index:9000;
+  animation:grain .55s steps(1) infinite;
+}
+@keyframes grain{
+  0%{transform:translate(0,0)}
+  20%{transform:translate(-3%,2%)}
+  40%{transform:translate(2%,-3%)}
+  60%{transform:translate(-1%,1%)}
+  80%{transform:translate(3%,-1%)}
+  100%{transform:translate(0,0)}
+}
+
+/* ── scanlines ─────────────────────────────────────── */
+body::after{
+  content:'';
+  position:fixed;
+  inset:0;
+  background-image:repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 2px,
+    rgba(255,255,255,.018) 2px,
+    rgba(255,255,255,.018) 3px);
+  pointer-events:none;
+  z-index:9001;
+  animation:scan 9s linear infinite;
+}
+@keyframes scan{
+  0%{background-position:0 0}
+  100%{background-position:0 60vh}
+}
+
+/* ── hairline frame ───────────────────────────────── */
+.frame{position:fixed;inset:0;pointer-events:none;z-index:2}
+.frame i{position:absolute;background:var(--line)}
+.frame .v1{left:7.4vw;top:0;width:1px;height:100%}
+.frame .v2{right:7.4vw;top:0;width:1px;height:100%}
+.frame .h1{top:7.2vh;left:0;width:100%;height:1px}
+.frame .h2{bottom:7.2vh;left:0;width:100%;height:1px}
+
+/* tiny crosshairs at intersections */
+.cross{position:fixed;width:9px;height:9px;z-index:3;pointer-events:none}
+.cross::before,.cross::after{content:'';position:absolute;background:var(--fg)}
+.cross::before{left:0;right:0;top:50%;height:1px;transform:translateY(-50%)}
+.cross::after{top:0;bottom:0;left:50%;width:1px;transform:translateX(-50%)}
+.cross.tl{top:7.2vh;left:7.4vw;transform:translate(-50%,-50%)}
+.cross.tr{top:7.2vh;right:7.4vw;transform:translate(50%,-50%)}
+.cross.bl{bottom:7.2vh;left:7.4vw;transform:translate(-50%,50%)}
+.cross.br{bottom:7.2vh;right:7.4vw;transform:translate(50%,50%)}
+
+/* ── chrome / metadata ────────────────────────────── */
+.bar{
+  position:fixed;
+  z-index:10;
+  font-size:10px;
+  letter-spacing:.22em;
+  text-transform:uppercase;
+  color:var(--muted);
+  background:var(--bg);
+  padding:0 14px;
+}
+.bar strong{color:var(--fg);font-weight:400}
+.bar .mark{color:var(--acid)}
+
+.bar.tl{top:7.2vh;left:7.4vw;transform:translateY(-50%);display:flex;gap:28px}
+.bar.tr{top:7.2vh;right:7.4vw;transform:translateY(-50%)}
+.bar.tc{top:7.2vh;left:50%;transform:translate(-50%,-50%);letter-spacing:.4em}
+.bar.bl{bottom:7.2vh;left:7.4vw;transform:translateY(50%)}
+.bar.br{bottom:7.2vh;right:7.4vw;transform:translateY(50%)}
+
+.bar.tc::before,.bar.tc::after{color:var(--acid);font-weight:700}
+.bar.tc::before{content:'[ ';margin-right:2px}
+.bar.tc::after{content:' ]';margin-left:2px}
+
+/* edge labels (rotated) */
+.edge{
+  position:fixed;
+  z-index:10;
+  font-size:9px;
+  letter-spacing:.45em;
+  text-transform:uppercase;
+  color:var(--muted);
+  white-space:nowrap;
+}
+.edge.l{
+  left:7.4vw;top:50%;
+  transform:translate(-50%,-50%) rotate(-90deg);
+}
+.edge.r{
+  right:7.4vw;top:50%;
+  transform:translate(50%,-50%) rotate(90deg);
+}
+.edge .dot{
+  display:inline-block;width:5px;height:5px;background:var(--acid);
+  margin:0 10px;vertical-align:1px;
+}
+
+/* ── headline (broken / cropped) ──────────────────── */
+.stage{position:fixed;inset:0;z-index:5;pointer-events:none}
+
+.title{
+  position:absolute;
+  font-family:'Fraunces',serif;
+  font-weight:900;
+  line-height:.78;
+  letter-spacing:-.045em;
+  font-variation-settings:"opsz" 144,"SOFT" 30;
+  white-space:nowrap;
+  user-select:none;
+  will-change:transform;
+}
+
+.title.a{
+  top:16vh;
+  left:-1vw;
+  font-size:clamp(78px,15vw,220px);
+  font-style:italic;
+  color:var(--fg);
+}
+.title.a sup{
+  font-size:.18em;
+  font-style:normal;
+  font-family:'Space Mono',monospace;
+  color:var(--acid);
+  letter-spacing:.1em;
+  vertical-align:.9em;
+  margin-left:.05em;
+}
+.title.b{
+  top:31vh;
+  right:-2vw;
+  font-size:clamp(88px,17vw,260px);
+  font-weight:700;
+  color:var(--fg);
+}
+.title.b .ast{color:var(--acid);font-style:italic;font-weight:900}
+
+.title.b .slash{
+  display:inline-block;
+  color:var(--muted);
+  font-weight:400;
+  margin:0 .04em;
+}
+
+/* small label tucked next to first line */
+.indexer{
+  position:absolute;
+  top:calc(14vh - 22px);
+  left:9vw;
+  font-size:10px;
+  letter-spacing:.3em;
+  text-transform:uppercase;
+  color:var(--muted);
+  z-index:6;
+}
+.indexer b{color:var(--fg);font-weight:400}
+.indexer i{color:var(--acid);font-style:normal}
+
+/* ── pull quote (manifesto) ───────────────────────── */
+.quote{
+  position:fixed;
+  left:9vw;
+  bottom:calc(7.2vh + 60px);
+  z-index:10;
+  width:min(420px,38vw);
+  font-family:'Fraunces',serif;
+  font-weight:400;
+  font-size:clamp(18px,1.8vw,26px);
+  line-height:1.18;
+  letter-spacing:-.012em;
+}
+.quote .em{font-style:italic;color:var(--acid)}
+.quote-tag{
+  font-family:'Space Mono',monospace;
+  font-size:9px;
+  letter-spacing:.32em;
+  text-transform:uppercase;
+  color:var(--muted);
+  margin-bottom:18px;
+  display:flex;align-items:center;gap:10px;
+}
+.quote-tag::before{
+  content:'';
+  display:inline-block;
+  width:9px;height:9px;
+  background:var(--acid);
+  flex:none;
+}
+.quote-tag b{color:var(--fg);font-weight:400}
+
+/* ── terminal log (kinetic typewriter) ────────────── */
+.term{
+  position:fixed;
+  right:9vw;
+  bottom:calc(7.2vh + 60px);
+  z-index:10;
+  width:min(360px,32vw);
+  font-size:11px;
+  line-height:1.7;
+  text-align:right;
+  font-family:'Space Mono',monospace;
+}
+.term-head{
+  display:flex;
+  justify-content:space-between;
+  font-size:9px;
+  letter-spacing:.32em;
+  text-transform:uppercase;
+  color:var(--muted);
+  border-top:1px solid var(--line-strong);
+  padding-top:10px;
+  margin-bottom:10px;
+}
+.term-head b{color:var(--fg);font-weight:400}
+.line{white-space:pre;color:var(--fg);opacity:.92}
+.line .ok{color:var(--acid)}
+.line .arrow{color:var(--muted)}
+.cursor-blink{
+  display:inline-block;
+  width:7px;height:11px;
+  background:var(--acid);
+  vertical-align:-1px;
+  margin-left:2px;
+  animation:blink .85s steps(2) infinite;
+}
+@keyframes blink{50%{opacity:0}}
+
+/* ── CLI prompt (CTA) ─────────────────────────────── */
+.cli{
+  position:fixed;
+  bottom:7.2vh;
+  left:50%;
+  transform:translate(-50%,50%);
+  z-index:11;
+  background:var(--bg);
+  padding:0 20px;
+  font-size:13px;
+  white-space:nowrap;
+  letter-spacing:.04em;
+}
+.cli .path{color:var(--muted)}
+.cli .path b{color:var(--fg);font-weight:400}
+.cli .arr{color:var(--acid);margin:0 12px}
+.cli a{
+  color:var(--fg);
+  text-decoration:none;
+  position:relative;
+  padding:6px 0;
+  transition:color .15s linear;
+}
+.cli a:hover{color:var(--acid)}
+.cli a::after{
+  content:'_';
+  margin-left:6px;
+  color:var(--acid);
+  animation:blink .85s steps(2) infinite;
+}
+
+/* ── small block: count-up grid ───────────────────── */
+.matrix{
+  position:fixed;
+  top:50%;
+  right:9vw;
+  transform:translateY(-50%);
+  z-index:10;
+  display:grid;
+  grid-template-columns:repeat(2,12px);
+  grid-auto-rows:12px;
+  gap:4px;
+}
+.matrix span{
+  width:12px;height:12px;
+  border:1px solid var(--line-strong);
+}
+.matrix span.on{background:var(--acid);border-color:var(--acid)}
+
+/* ── coordinates display ──────────────────────────── */
+.coord{
+  position:fixed;
+  left:9vw;
+  top:50%;
+  transform:translateY(-50%);
+  z-index:10;
+  font-size:9px;
+  letter-spacing:.18em;
+  color:var(--muted);
+  line-height:1.7;
+  text-transform:uppercase;
+}
+.coord b{color:var(--fg);font-weight:400}
+.coord i{color:var(--acid);font-style:normal}
+
+/* ── glitch helper ────────────────────────────────── */
+.glitching{
+  text-shadow:
+     2px 0 var(--acid),
+    -2px 0 rgba(232,230,223,.5);
+  animation:glitchShake .12s steps(2) 6;
+}
+@keyframes glitchShake{
+  0%{transform:translate(0,0)}
+  25%{transform:translate(-2px,1px)}
+  50%{transform:translate(2px,-1px)}
+  75%{transform:translate(-1px,0)}
+  100%{transform:translate(0,0)}
+}
+
+/* ── custom cursor ───────────────────────────────── */
+.cur{
+  position:fixed;top:0;left:0;
+  width:22px;height:22px;
+  border:1px solid var(--acid);
+  pointer-events:none;
+  z-index:10000;
+  mix-blend-mode:difference;
+  transition:width .18s cubic-bezier(.16,1,.3,1),
+             height .18s cubic-bezier(.16,1,.3,1),
+             background .18s linear,
+             border-color .18s linear;
+}
+.cur::before,.cur::after{content:'';position:absolute;background:var(--acid)}
+.cur::before{left:50%;top:-7px;bottom:-7px;width:1px;transform:translateX(-50%)}
+.cur::after{top:50%;left:-7px;right:-7px;height:1px;transform:translateY(-50%)}
+.cur.hot{
+  width:64px;height:64px;
+  background:rgba(204,255,0,.06);
+}
+.dot{
+  position:fixed;top:0;left:0;
+  width:3px;height:3px;
+  background:var(--acid);
+  pointer-events:none;
+  z-index:10001;
+}
+
+/* ── responsive ──────────────────────────────────── */
+@media (max-width:880px){
+  body{cursor:auto}
+  .cur,.dot{display:none}
+  .edge,.matrix,.coord{display:none}
+  .bar.tl{flex-direction:column;gap:4px;align-items:flex-start;font-size:8px}
+  .bar.tr,.bar.tc{font-size:8px}
+  .quote{
+    width:84vw;left:8vw;right:auto;
+    bottom:calc(7.2vh + 130px);font-size:16px;
+  }
+  .term{
+    width:84vw;right:8vw;left:auto;
+    bottom:calc(7.2vh + 24px);text-align:right;
+    font-size:10px;
+  }
+  .title.a{font-size:18vw;top:20vh;left:-1vw}
+  .title.b{font-size:21vw;top:34vh;right:-2vw}
+  .indexer{display:none}
+  .cli{font-size:11px}
+}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{
+    animation-duration:.001ms!important;
+    transition-duration:.001ms!important;
+  }
+  body::after,body::before{animation:none!important}
+}
+</style>
+</head>
+<body>
+
+<!-- hairline grid -->
+<div class="frame"><i class="v1"></i><i class="v2"></i><i class="h1"></i><i class="h2"></i></div>
+<i class="cross tl"></i><i class="cross tr"></i><i class="cross bl"></i><i class="cross br"></i>
+
+<!-- top chrome -->
+<div class="bar tl">
+  <span><strong>FILE</strong> /&nbsp;autoarbitrage.xyz</span>
+  <span><strong>BUILD</strong> /&nbsp;α–001</span>
+  <span><strong>STATUS</strong> /&nbsp;<span class="mark">PRE-RELEASE</span></span>
+</div>
+<div class="bar tc">N° 001 — Coming&nbsp;soon</div>
+<div class="bar tr" id="clock">00:00:00 · UTC</div>
+
+<!-- edge labels -->
+<div class="edge l">SECTION 01<span class="dot"></span>NOT FOR PUBLIC USE</div>
+<div class="edge r">LAT&nbsp;0.000ms<span class="dot"></span>SPREAD&nbsp;▲&nbsp;0.00%</div>
+
+<!-- coordinates (left mid) -->
+<div class="coord" id="coord">
+  X&nbsp;<b id="cx">000.0</b><br>
+  Y&nbsp;<b id="cy">000.0</b><br>
+  Δ&nbsp;<i>LIVE</i>
+</div>
+
+<!-- ascii matrix (right mid) -->
+<div class="matrix" id="matrix"></div>
+
+<!-- HEADLINE STAGE -->
+<div class="stage">
+  <div class="indexer"><b>[ ⁰¹ ]</b> WORK · IN · PROGRESS / <i>α-001</i></div>
+  <h1 class="title a" id="ta">AUTO<sup>/01</sup></h1>
+  <h1 class="title b" id="tb">ARBITRAGE<span class="ast">*</span></h1>
+</div>
+
+<!-- pull-quote / manifesto -->
+<aside class="quote">
+  <div class="quote-tag"><b>FOOTNOTE *</b>&nbsp;— MANIFESTO</div>
+  <p>The web is <span class="em">boring</span>. We are building something else — <em>a terminal for crypto arbitrage that doesn't blink.</em></p>
+</aside>
+
+<!-- terminal typewriter -->
+<aside class="term">
+  <div class="term-head"><span><b>SYSTEM</b>_LOG</span><span>/var/run/init</span></div>
+  <div id="termbody"></div>
+</aside>
+
+<!-- CLI prompt -->
+<div class="cli">
+  <span class="path"><b>~/autoarbitrage</b></span>
+  <span class="arr">»</span>
+  <a id="tg" href="https://t.me/autoarbitrage" target="_blank" rel="noopener" data-hot>connect&nbsp;--telegram</a>
+</div>
+
+<!-- bottom signature / copyright -->
+<div class="bar bl">© MMXXVI / NO RIGHTS WORTH RESERVING</div>
+<div class="bar br" id="loc">42°N&nbsp;·&nbsp;71°W</div>
+
+<!-- custom cursor -->
+<div class="cur" id="cur"></div>
+<div class="dot" id="dot"></div>
+
+<script>
+/* ─── live UTC clock ──────────────────────────────── */
+(()=>{
+  const el = document.getElementById('clock');
+  const p = n => String(n).padStart(2,'0');
+  const tick = () => {
+    const d = new Date();
+    el.textContent = `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())} · UTC`;
+  };
+  tick(); setInterval(tick,1000);
+})();
+
+/* ─── 5×N matrix random pulses ───────────────────── */
+(()=>{
+  const m = document.getElementById('matrix');
+  const N = 28;
+  const cells = [];
+  for (let i=0;i<N;i++){
+    const s = document.createElement('span');
+    m.appendChild(s);
+    cells.push(s);
+  }
+  setInterval(()=>{
+    cells.forEach(c=>c.classList.remove('on'));
+    const k = 4 + Math.floor(Math.random()*4);
+    for (let i=0;i<k;i++){
+      cells[Math.floor(Math.random()*N)].classList.add('on');
+    }
+  }, 1200);
+})();
+
+/* ─── coordinate readout ─────────────────────────── */
+(()=>{
+  const cx = document.getElementById('cx');
+  const cy = document.getElementById('cy');
+  document.addEventListener('mousemove', e => {
+    cx.textContent = (e.clientX/window.innerWidth*1000).toFixed(1).padStart(5,'0');
+    cy.textContent = (e.clientY/window.innerHeight*1000).toFixed(1).padStart(5,'0');
+  });
+})();
+
+/* ─── terminal kinetic typewriter ────────────────── */
+(()=>{
+  const lines = [
+    {t:'> init system.boot',           tail:'[OK]',     w:380},
+    {t:'> scan exchanges  12/12',      tail:'[OK]',     w:380},
+    {t:'> spread monitor',             tail:'ONLINE',   w:380},
+    {t:'> latency probe',              tail:'04ms',     w:380},
+    {t:'> orderbook diff  Δ 0.42%',    tail:'WATCH',    w:380},
+    {t:'> deploy.handshake',           tail:'PENDING',  w:1100},
+  ];
+  const body = document.getElementById('termbody');
+  let i=0;
+
+  const cur = () => '<span class="cursor-blink"></span>';
+  const dotsBetween = (text,tail) => {
+    const room = 38 - text.length - tail.length;
+    return ' '.repeat(Math.max(2, room)) + '.'.repeat(Math.max(2, Math.min(12, room-2))) + ' ';
+  };
+
+  function typeLine(line, done){
+    const div = document.createElement('div');
+    div.className = 'line';
+    body.appendChild(div);
+    let k = 0;
+    const full = line.t;
+    (function step(){
+      if (k <= full.length){
+        div.innerHTML =
+          '<span class="arrow">'+full.slice(0,k)+'</span>' + cur();
+        k++;
+        setTimeout(step, 22 + Math.random()*30);
+      } else {
+        div.innerHTML =
+          '<span class="arrow">'+full+'</span>'+
+          dotsBetween(full,line.tail) +
+          '<span class="ok">'+line.tail+'</span>';
+        setTimeout(done, line.w);
+      }
+    })();
+  }
+
+  function loop(){
+    if (i < lines.length){
+      typeLine(lines[i++], loop);
+    } else {
+      // reset
+      setTimeout(()=>{ body.innerHTML=''; i=0; loop(); }, 4200);
+    }
+  }
+  setTimeout(loop, 700);
+})();
+
+/* ─── custom cursor (lerped) ─────────────────────── */
+(()=>{
+  if (matchMedia('(max-width:880px)').matches) return;
+  const cur = document.getElementById('cur');
+  const dot = document.getElementById('dot');
+  let cx = innerWidth/2, cy = innerHeight/2, tx = cx, ty = cy;
+  document.addEventListener('mousemove', e => {
+    tx = e.clientX; ty = e.clientY;
+    dot.style.transform = `translate(${tx}px,${ty}px) translate(-50%,-50%)`;
+  });
+  (function loop(){
+    cx += (tx-cx)*.18;
+    cy += (ty-cy)*.18;
+    cur.style.transform = `translate(${cx}px,${cy}px) translate(-50%,-50%)`;
+    requestAnimationFrame(loop);
+  })();
+  document.querySelectorAll('a,[data-hot]').forEach(el=>{
+    el.addEventListener('mouseenter',()=>cur.classList.add('hot'));
+    el.addEventListener('mouseleave',()=>cur.classList.remove('hot'));
+  });
+})();
+
+/* ─── kinetic typography (mouse parallax on title) ─ */
+(()=>{
+  const ta = document.getElementById('ta');
+  const tb = document.getElementById('tb');
+  let tx=0,ty=0,cx=0,cy=0;
+  document.addEventListener('mousemove', e => {
+    tx = (e.clientX/innerWidth - .5);
+    ty = (e.clientY/innerHeight - .5);
+  });
+  (function loop(){
+    cx += (tx-cx)*.06;
+    cy += (ty-cy)*.06;
+    ta.style.transform = `translate(${cx*-44}px,${cy*16}px) skewX(${cx*1.6}deg)`;
+    tb.style.transform = `translate(${cx*60}px,${cy*-12}px)`;
+    requestAnimationFrame(loop);
+  })();
+})();
+
+/* ─── glitch pulse on the headline ────────────────── */
+(()=>{
+  const ta = document.getElementById('ta');
+  const tb = document.getElementById('tb');
+  const chars = '!<>-_\\/[]{}—=+*^?#@%&§';
+
+  function shuffle(el){
+    if (!el) return;
+    const original = el.innerHTML;
+    const text = el.textContent;
+    let frame = 0;
+    const total = text.length + 4;
+    const id = setInterval(()=>{
+      let out = '';
+      for (let i=0;i<text.length;i++){
+        if (i < frame - 2) out += text[i];
+        else if (i < frame + 2 && Math.random() < .7)
+          out += chars[Math.floor(Math.random()*chars.length)];
+        else out += text[i];
+      }
+      el.textContent = out;
+      frame++;
+      if (frame > total){
+        clearInterval(id);
+        el.innerHTML = original;
+      }
+    }, 28);
+  }
+  function pulse(el){
+    el.classList.add('glitching');
+    setTimeout(()=>el.classList.remove('glitching'), 700);
+    shuffle(el);
+  }
+
+  setTimeout(()=>pulse(ta), 2400);
+  setInterval(()=>pulse(Math.random()<.5?ta:tb), 7200);
+})();
+
+/* ─── konami-style: any key fires a glitch ────────── */
+document.addEventListener('keydown', e => {
+  if (e.key.length === 1){
+    document.getElementById('tb').classList.add('glitching');
+    setTimeout(()=>document.getElementById('tb').classList.remove('glitching'), 500);
+  }
+});
+</script>
+</body>
+</html>
